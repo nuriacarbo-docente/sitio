@@ -1,0 +1,6 @@
+{
+  "name": "VibeTrip - Viajes con Amigos",
+  "description": "Agencia de viajes interactiva con itinerarios en tiempo real, chat grupal colaborativo, divisor de gastos y diseño de planes personalizados con Inteligencia Artificial para viajar con amigos.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

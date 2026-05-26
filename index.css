@@ -1,0 +1,223 @@
+import React, { useState } from "react";
+import { Expense } from "../types";
+import { DollarSign, Plus, UserCheck, AlertCircle, Sparkles } from "lucide-react";
+
+interface CostSplitterProps {
+  companions: string[];
+  onExpensesChange?: (expenses: Expense[]) => void;
+}
+
+export default function CostSplitter({ companions, onExpensesChange }: CostSplitterProps) {
+  const allParticipants = ["Yo", ...companions];
+  
+  const [expenses, setExpenses] = useState<Expense[]>([
+    { id: "exp-1", description: "Fianza del apartamento / hotel", amount: 120, paidBy: "Yo" },
+    { id: "exp-2", description: "Bebidas y snacks de bienvenida", amount: 45, paidBy: "Sofi" },
+    { id: "exp-3", description: "Peajes y combustible de ruta", amount: 60, paidBy: "Lucas" }
+  ]);
+
+  React.useEffect(() => {
+    if (onExpensesChange) {
+      onExpensesChange(expenses);
+    }
+  }, [expenses, onExpensesChange]);
+
+  const [desc, setDesc] = useState<string>("");
+  const [amount, setAmount] = useState<string>("");
+  const [payer, setPayer] = useState<string>("Yo");
+
+  const addExpense = (e: React.FormEvent) => {
+    e.preventDefault();
+    const numAmount = parseFloat(amount);
+    if (!desc.trim() || isNaN(numAmount) || numAmount <= 0) return;
+
+    setExpenses([
+      ...expenses,
+      {
+        id: `exp-${Date.now()}`,
+        description: desc.trim(),
+        amount: numAmount,
+        paidBy: payer
+      }
+    ]);
+
+    setDesc("");
+    setAmount("");
+  };
+
+  const removeExpense = (id: string) => {
+    setExpenses(expenses.filter(e => e.id !== id));
+  };
+
+  // Math split calculations
+  const totalSpend = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const sharePerPerson = totalSpend / allParticipants.length;
+
+  // Calculate balances: how much each paid vs their share
+  const paidAmounts: Record<string, number> = {};
+  allParticipants.forEach(name => {
+    paidAmounts[name] = 0;
+  });
+  expenses.forEach(e => {
+    paidAmounts[e.paidBy] = (paidAmounts[e.paidBy] || 0) + e.amount;
+  });
+
+  const balances = allParticipants.map(name => {
+    const paid = paidAmounts[name] || 0;
+    const balance = paid - sharePerPerson;
+    return { name, paid, balance };
+  });
+
+  // Simple algorithm to propose settlement payments (who owes who)
+  const settlementPayments: Array<{ from: string; to: string; amount: number }> = [];
+  const debtors = balances.filter(b => b.balance < -0.01).map(b => ({ ...b, balance: Math.abs(b.balance) }));
+  const creditors = balances.filter(b => b.balance > 0.01).map(b => ({ ...b }));
+
+  let debtIdx = 0;
+  let credIdx = 0;
+
+  while (debtIdx < debtors.length && credIdx < creditors.length) {
+    const debtor = debtors[debtIdx];
+    const creditor = creditors[credIdx];
+
+    const payment = Math.min(debtor.balance, creditor.balance);
+    if (payment > 0.1) {
+      settlementPayments.push({
+        from: debtor.name,
+        to: creditor.name,
+        amount: parseFloat(payment.toFixed(2))
+      });
+    }
+
+    debtor.balance -= payment;
+    creditor.balance -= payment;
+
+    if (debtor.balance < 0.1) debtIdx++;
+    if (creditor.balance < 0.1) credIdx++;
+  }
+
+  return (
+    <div id="cost-splitter-card" className="bg-white border border-editorial-charcoal/10 rounded-none p-6">
+      
+      <div className="flex items-center gap-2 mb-4">
+        <span className="text-[9px] font-mono font-bold text-editorial-ochre uppercase tracking-[0.2em]">
+          FINANZAS GRUPALES
+        </span>
+        <h3 className="text-xs font-serif italic text-editorial-charcoal/50">Cuentas Claras en el Grupo</h3>
+      </div>
+
+      <div className="mb-6">
+        <h2 className="text-2xl font-serif text-editorial-charcoal tracking-tight">Divisor de Costes y Bote.</h2>
+        <p className="text-xs font-serif italic text-editorial-charcoal/50 mt-1">Calculad de manera colectiva sin complicadas hojas de cálculo de excel.</p>
+      </div>
+
+      {/* Grid: Financial Stats Summary */}
+      <div className="grid grid-cols-2 gap-3 mb-6">
+        <div className="p-4 bg-[#FAF9F6] rounded-none border border-editorial-charcoal/15">
+          <span className="text-[9px] font-mono text-editorial-charcoal/40 block uppercase tracking-widest">Gasto Total Común</span>
+          <span className="text-xl font-bold text-editorial-charcoal mt-1 block font-mono">
+            {totalSpend.toFixed(2)}€
+          </span>
+        </div>
+        <div className="p-4 bg-editorial-beige/40 rounded-none border border-editorial-charcoal/15">
+          <span className="text-[9px] font-mono text-[#C48F56] block uppercase tracking-widest font-bold">Toca por Amigo</span>
+          <span className="text-xl font-bold text-editorial-charcoal mt-1 block font-mono">
+            {sharePerPerson.toFixed(2)}€
+          </span>
+        </div>
+      </div>
+
+      {/* Settlement Advice Block */}
+      {settlementPayments.length > 0 && (
+        <div className="mb-6 bg-editorial-beige p-4 rounded-none border border-editorial-charcoal/10">
+          <h4 className="text-xs font-mono uppercase tracking-widest text-[#C48F56] flex items-center gap-1.5 mb-2.5">
+            <Sparkles className="w-4 h-4 text-[#C48F56] animate-pulse" />
+            Plan de Liquidación Inteligente
+          </h4>
+          <div className="space-y-1.5">
+            {settlementPayments.map((p, idx) => (
+              <div key={idx} className="flex justify-between items-center text-xs text-editorial-charcoal/80 font-serif italic bg-white p-2.5 border border-editorial-charcoal/10 rounded-none">
+                <span>💬 <span className="font-bold text-editorial-charcoal not-italic font-sans">{p.from}</span> debe pagarle a <span className="font-bold text-editorial-charcoal not-italic font-sans">{p.to}</span></span>
+                <span className="font-mono text-editorial-charcoal font-bold bg-[#FAF9F6] border border-editorial-charcoal/10 px-2 py-0.5 rounded-none">{p.amount}€</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Inline Expense Entry Form */}
+      <form onSubmit={addExpense} className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-6 bg-editorial-beige p-3 rounded-none border border-editorial-charcoal/15">
+        <div className="md:col-span-2">
+          <input
+            id="expense-desc"
+            type="text"
+            required
+            placeholder="¿Qué gasto fue? Taxi del aeropuerto"
+            value={desc}
+            onChange={(e) => setDesc(e.target.value)}
+            className="w-full bg-white border border-editorial-charcoal/15 px-3 py-2 text-xs font-serif italic rounded-none text-editorial-charcoal focus:outline-none"
+          />
+        </div>
+        <div className="relative">
+          <input
+            id="expense-amount"
+            type="number"
+            step="0.01"
+            required
+            placeholder="En €"
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            className="w-full bg-white border border-editorial-charcoal/15 pl-6 pr-3 py-2 text-xs rounded-none text-editorial-charcoal focus:outline-none font-mono"
+          />
+          <DollarSign className="w-3.5 h-3.5 text-editorial-charcoal/40 absolute left-2 top-2.5" />
+        </div>
+        <div>
+          <select
+            id="expense-payer"
+            value={payer}
+            onChange={(e) => setPayer(e.target.value)}
+            className="w-full bg-white border border-editorial-charcoal/15 px-2 py-2 text-xs font-mono font-bold uppercase tracking-widest rounded-none text-editorial-charcoal focus:outline-none cursor-pointer"
+          >
+            {allParticipants.map((p, idx) => (
+              <option key={idx} value={p}>{p}</option>
+            ))}
+          </select>
+        </div>
+        <button
+          id="btn-add-expense"
+          type="submit"
+          className="md:col-span-4 w-full bg-editorial-charcoal hover:bg-editorial-ochre font-mono uppercase tracking-widest text-white py-2 rounded-none text-[9px] flex items-center justify-center gap-1.5 transition-all"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Añadir Gasto Común
+        </button>
+      </form>
+
+      {/* Ledger listing */}
+      <div className="space-y-2.5 max-h-[175px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-editorial-charcoal/15">
+        {expenses.length === 0 ? (
+          <p className="text-xs text-center font-serif italic text-editorial-charcoal/40 py-4">Bote vacío, añade gastos para calcular el reparto.</p>
+        ) : (
+          expenses.map((exp, idx) => (
+            <div key={exp.id} className="flex justify-between items-center text-xs bg-white border border-editorial-charcoal/10 p-3 rounded-none hover:bg-editorial-beige/25 transition-colors">
+              <div className="flex-1 min-w-0 pr-2">
+                <span className="font-serif italic font-bold text-editorial-charcoal truncate block text-xs">{exp.description}</span>
+                <span className="text-[9px] text-[#C48F56] font-mono uppercase tracking-wider">Pagó: {exp.paidBy === "Yo" ? "Tú" : exp.paidBy}</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-editorial-charcoal font-bold bg-editorial-beige px-2 py-0.5 rounded-none">{exp.amount}€</span>
+                <button
+                  id={`remove-expense-${exp.id}`}
+                  onClick={() => removeExpense(exp.id)}
+                  className="text-editorial-charcoal/30 hover:text-editorial-ochre transition-colors ml-1 font-bold text-base"
+                >
+                  &times;
+                </button>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
